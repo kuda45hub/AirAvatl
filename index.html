@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NEXUS — Device Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #050810;
+    --panel: #080d1a;
+    --panel2: #0b1222;
+    --border: #1a2a4a;
+    --border-glow: #1e4080;
+    --cyan: #00d4ff;
+    --cyan-dim: #007a99;
+    --green: #00ff88;
+    --green-dim: #00664a;
+    --red: #ff3366;
+    --red-dim: #661428;
+    --amber: #ffaa00;
+    --amber-dim: #664400;
+    --purple: #8855ff;
+    --text: #c8deff;
+    --text-dim: #4a6080;
+    --text-bright: #e8f4ff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,212,255,0.015) 2px, rgba(0,212,255,0.015) 4px);
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* Grid background */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ─── HEADER ─── */
+  .header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(5,8,16,0.95);
+    backdrop-filter: blur(10px);
+  }
+
+  .logo {
+    font-family: 'Orbitron', monospace;
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--cyan);
+    letter-spacing: 6px;
+    text-shadow: 0 0 20px var(--cyan), 0 0 40px rgba(0,212,255,0.3);
+  }
+
+  .logo span { color: var(--text-dim); font-size: 11px; font-weight: 400; letter-spacing: 3px; display: block; margin-top: 2px; font-family: 'Share Tech Mono', monospace; }
+
+  .header-status { display: flex; align-items: center; gap: 24px; }
+
+  .firebase-status {
+    display: flex; align-items: center; gap: 8px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
+  .status-dot.connected { background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 2s infinite; }
+  .status-dot.error { background: var(--red); box-shadow: 0 0 10px var(--red); }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* ─── FIREBASE CONFIG MODAL ─── */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 500;
+    background: rgba(5,8,16,0.97);
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border-glow);
+    box-shadow: 0 0 60px rgba(0,212,255,0.15), inset 0 0 40px rgba(0,212,255,0.02);
+    padding: 40px;
+    width: 500px;
+    max-width: 95vw;
+    position: relative;
+  }
+
+  .modal::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  }
+
+  .modal-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 18px;
+    color: var(--cyan);
+    letter-spacing: 4px;
+    margin-bottom: 8px;
+  }
+
+  .modal-sub {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 28px;
+    line-height: 1.6;
+  }
+
+  .field-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--cyan-dim);
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+
+  .field-group { margin-bottom: 16px; }
+
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    background: rgba(0,0,0,0.5);
+    border: 1px solid var(--border);
+    border-top-color: var(--border-glow);
+    color: var(--text-bright);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  input:focus {
+    border-color: var(--cyan);
+    box-shadow: 0 0 20px rgba(0,212,255,0.1);
+  }
+
+  .btn-primary {
+    background: transparent;
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    letter-spacing: 3px;
+    padding: 12px 28px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    margin-top: 8px;
+  }
+
+  .btn-primary::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--cyan);
+    transform: translateX(-100%);
+    transition: transform 0.2s;
+    z-index: -1;
+  }
+
+  .btn-primary:hover { color: var(--bg); box-shadow: 0 0 30px rgba(0,212,255,0.3); }
+  .btn-primary:hover::before { transform: translateX(0); }
+
+  /* ─── LAYOUT ─── */
+  .app { position: relative; z-index: 10; display: flex; height: calc(100vh - 57px); }
+
+  /* ─── SIDEBAR ─── */
+  .sidebar {
+    width: 260px;
+    min-width: 260px;
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .sidebar-section {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-section-title {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .device-card {
+    padding: 12px;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    margin-bottom: 8px;
+    position: relative;
+    transition: all 0.2s;
+    background: rgba(0,0,0,0.3);
+  }
+
+  .device-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--text-dim);
+    transition: background 0.2s;
+  }
+
+  .device-card.online::before { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .device-card.selected { border-color: var(--cyan); background: rgba(0,212,255,0.05); }
+  .device-card:hover { border-color: var(--border-glow); }
+
+  .device-name {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text-bright);
+    margin-bottom: 4px;
+  }
+
+  .device-meta {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    display: flex;
+    gap: 10px;
+  }
+
+  .badge {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    padding: 2px 6px;
+    border: 1px solid;
+    letter-spacing: 1px;
+  }
+
+  .badge.online { color: var(--green); border-color: var(--green-dim); }
+  .badge.offline { color: var(--text-dim); border-color: var(--border); }
+  .badge.busy { color: var(--amber); border-color: var(--amber-dim); }
+
+  .add-device-btn {
+    width: 100%;
+    padding: 10px;
+    background: transparent;
+    border: 1px dashed var(--border);
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+
+  .add-device-btn:hover { border-color: var(--cyan-dim); color: var(--cyan); }
+
+  /* ─── MAIN PANEL ─── */
+  .main { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+
+  .no-device {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    text-align: center;
+    gap: 12px;
+  }
+
+  .no-device-icon { font-size: 48px; opacity: 0.2; }
+
+  /* ─── DEVICE HEADER ─── */
+  .device-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .device-header::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cyan-dim), transparent);
+  }
+
+  .device-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 16px;
+    color: var(--text-bright);
+    letter-spacing: 2px;
+  }
+
+  .device-stats {
+    display: flex;
+    gap: 20px;
+  }
+
+  .stat {
+    text-align: center;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .stat-val {
+    font-size: 18px;
+    color: var(--cyan);
+    display: block;
+    line-height: 1;
+  }
+
+  .stat-label {
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-top: 3px;
+    display: block;
+  }
+
+  /* ─── CONTROL GRID ─── */
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+  }
+
+  .control-btn {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    padding: 16px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+    text-align: left;
+  }
+
+  .control-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent, var(--cyan));
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .control-btn:hover { border-color: var(--accent, var(--cyan)); }
+  .control-btn:hover::before { opacity: 0.06; }
+  .control-btn:active::before { opacity: 0.15; }
+
+  .control-btn.danger { --accent: var(--red); }
+  .control-btn.warning { --accent: var(--amber); }
+  .control-btn.success { --accent: var(--green); }
+
+  .control-icon { font-size: 22px; position: relative; z-index: 1; }
+
+  .control-name {
+    position: relative; z-index: 1;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-bright);
+    letter-spacing: 1px;
+  }
+
+  .control-desc {
+    position: relative; z-index: 1;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  /* ─── PANELS ─── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-title {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--cyan);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  .panel-body { padding: 16px; }
+
+  /* ─── TERMINAL ─── */
+  .terminal {
+    background: #020408;
+    border: 1px solid var(--border);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+  }
+
+  .terminal-output {
+    height: 200px;
+    overflow-y: auto;
+    padding: 12px;
+    line-height: 1.7;
+  }
+
+  .terminal-output::-webkit-scrollbar { width: 4px; }
+  .terminal-output::-webkit-scrollbar-track { background: transparent; }
+  .terminal-output::-webkit-scrollbar-thumb { background: var(--border-glow); }
+
+  .t-line { display: flex; gap: 8px; }
+  .t-time { color: var(--text-dim); min-width: 60px; }
+  .t-prefix { color: var(--cyan-dim); }
+  .t-text { color: var(--text); }
+  .t-text.success { color: var(--green); }
+  .t-text.error { color: var(--red); }
+  .t-text.warn { color: var(--amber); }
+  .t-text.cmd { color: var(--cyan); }
+
+  .terminal-input-row {
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--border);
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .terminal-prompt { color: var(--green); }
+
+  .terminal-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-bright);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    caret-color: var(--cyan);
+  }
+
+  /* ─── SCREENSHOT PANEL ─── */
+  .screenshot-box {
+    background: #020408;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 280px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .screenshot-placeholder {
+    text-align: center;
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+  }
+
+  .screenshot-placeholder .icon { font-size: 40px; opacity: 0.15; margin-bottom: 12px; }
+
+  #screenshotImg { width: 100%; max-height: 400px; object-fit: contain; display: none; }
+
+  /* ─── FILE BROWSER ─── */
+  .file-list { max-height: 220px; overflow-y: auto; }
+  .file-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(26,42,74,0.5);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+  .file-item:hover { color: var(--cyan); }
+  .file-icon { width: 18px; text-align: center; opacity: 0.6; }
+  .file-name { flex: 1; color: var(--text); }
+  .file-item:hover .file-name { color: var(--cyan); }
+  .file-size { color: var(--text-dim); }
+  .path-bar {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    padding: 8px 0 12px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 8px;
+  }
+  .path-bar span { color: var(--cyan); cursor: pointer; }
+  .path-bar span:hover { text-decoration: underline; }
+
+  /* ─── INFO GRID ─── */
+  .info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .info-item {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    padding: 10px 12px;
+  }
+
+  .info-key {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .info-val {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+    font-size: 16px;
+    color: var(--text-bright);
+  }
+
+  /* ─── BATTERY BAR ─── */
+  .battery-bar {
+    height: 6px;
+    background: rgba(0,0,0,0.5);
+    border: 1px solid var(--border);
+    margin-top: 8px;
+    position: relative;
+    overflow: hidden;
+  }
+  .battery-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: var(--green);
+    transition: width 0.5s;
+    box-shadow: 0 0 10px var(--green);
+  }
+  .battery-fill.low { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .battery-fill.mid { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+
+  /* ─── SECTIONS ─── */
+  .section-title {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+
+  /* ─── NOTIFICATION ─── */
+  .notification {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 900;
+    background: var(--panel);
+    border: 1px solid var(--cyan);
+    box-shadow: 0 0 30px rgba(0,212,255,0.2);
+    padding: 14px 20px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    color: var(--text-bright);
+    max-width: 320px;
+    transform: translateX(calc(100% + 40px));
+    transition: transform 0.3s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .notification.show { transform: translateX(0); }
+  .notification.error { border-color: var(--red); box-shadow: 0 0 30px rgba(255,51,102,0.2); }
+  .notification.success { border-color: var(--green); box-shadow: 0 0 30px rgba(0,255,136,0.2); }
+
+  /* ─── SPINNER ─── */
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--cyan);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ─── TWO COL ─── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+  @media (max-width: 900px) {
+    .two-col, .three-col { grid-template-columns: 1fr; }
+    .sidebar { width: 220px; min-width: 220px; }
+  }
+
+  /* ─── SMALL BTN ─── */
+  .btn-sm {
+    background: transparent;
+    border: 1px solid var(--border-glow);
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    padding: 5px 12px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+  .btn-sm:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn-sm.active { border-color: var(--green); color: var(--green); }
+
+  /* Loading overlay */
+  .loading-ring {
+    display: inline-flex;
+    width: 100%;
+    justify-content: center;
+    padding: 20px;
+  }
+  .loading-ring::after {
+    content: '';
+    width: 28px; height: 28px;
+    border: 2px solid var(--border);
+    border-top-color: var(--cyan);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+</style>
+</head>
+<body>
+
+<!-- FIREBASE CONFIG MODAL -->
+<div class="modal-overlay" id="configModal">
+  <div class="modal">
+    <div class="modal-title">NEXUS INIT</div>
+    <div class="modal-sub">
+      Enter your Firebase project credentials to connect to your device network.<br>
+      Get these from your Firebase Console → Project Settings → SDK setup.
+    </div>
+    <div class="field-group">
+      <div class="field-label">Firebase API Key</div>
+      <input type="text" id="apiKey" placeholder="AIzaSy..." />
+    </div>
+    <div class="field-group">
+      <div class="field-label">Auth Domain</div>
+      <input type="text" id="authDomain" placeholder="your-project.firebaseapp.com" />
+    </div>
+    <div class="field-group">
+      <div class="field-label">Database URL</div>
+      <input type="text" id="databaseURL" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+    </div>
+    <div class="field-group">
+      <div class="field-label">Project ID</div>
+      <input type="text" id="projectId" placeholder="your-project-id" />
+    </div>
+    <button class="btn-primary" onclick="initFirebase()">CONNECT TO FIREBASE</button>
+    <button class="btn-primary" style="margin-top:8px;border-color:var(--border);color:var(--text-dim);" onclick="demoMode()">DEMO MODE (No Firebase)</button>
+  </div>
+</div>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="logo">NEXUS<span>REMOTE DEVICE CONTROL</span></div>
+  <div class="header-status">
+    <div class="firebase-status">
+      <div class="status-dot" id="firebaseDot"></div>
+      <span id="firebaseLabel">NOT CONNECTED</span>
+    </div>
+    <div class="firebase-status" style="font-size:11px;color:var(--text-dim);" id="clockEl"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">Devices</div>
+      <div id="deviceList"></div>
+      <button class="add-device-btn" onclick="showAddDevice()">+ ADD DEVICE</button>
+    </div>
+
+    <div class="sidebar-section" style="flex:1;">
+      <div class="sidebar-section-title">Quick Log</div>
+      <div id="quickLog" style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-dim);line-height:1.8;max-height:300px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main" id="mainContent">
+    <div class="no-device">
+      <div class="no-device-icon">📡</div>
+      <div>NO DEVICE SELECTED</div>
+      <div style="color:var(--text-dim);font-size:11px;margin-top:4px;">Select a device from the sidebar or add a new one</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- NOTIFICATION -->
+<div class="notification" id="notif">
+  <span id="notifIcon">ℹ</span>
+  <span id="notifText"></span>
+</div>
+
+<!-- FIREBASE SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, onValue, set, push, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+// ─── GLOBALS ───
+let db = null;
+let selectedDevice = null;
+let devices = {};
+let isDemo = false;
+let commandListeners = {};
+let screenshotInterval = null;
+
+// ─── CLOCK ───
+setInterval(() => {
+  const now = new Date();
+  document.getElementById('clockEl').textContent = now.toLocaleTimeString('en-GB', { hour12: false });
+}, 1000);
+
+// ─── FIREBASE INIT ───
+window.initFirebase = async function() {
+  const config = {
+    apiKey: document.getElementById('apiKey').value.trim(),
+    authDomain: document.getElementById('authDomain').value.trim(),
+    databaseURL: document.getElementById('databaseURL').value.trim(),
+    projectId: document.getElementById('projectId').value.trim(),
+  };
+
+  if (!config.apiKey || !config.databaseURL) {
+    showNotif('Fill in API Key and Database URL', 'error');
+    return;
+  }
+
+  try {
+    const app = initializeApp(config);
+    db = getDatabase(app);
+    document.getElementById('configModal').style.display = 'none';
+    document.getElementById('firebaseDot').className = 'status-dot connected';
+    document.getElementById('firebaseLabel').textContent = 'CONNECTED';
+    log('Firebase connected', 'success');
+    listenForDevices();
+    showNotif('Firebase connected successfully', 'success');
+  } catch(e) {
+    showNotif('Firebase error: ' + e.message, 'error');
+    document.getElementById('firebaseDot').className = 'status-dot error';
+  }
+};
+
+// ─── DEMO MODE ───
+window.demoMode = function() {
+  isDemo = true;
+  document.getElementById('configModal').style.display = 'none';
+  document.getElementById('firebaseDot').className = 'status-dot connected';
+  document.getElementById('firebaseLabel').textContent = 'DEMO MODE';
+  log('Running in demo mode', 'warn');
+
+  // Inject demo devices
+  devices = {
+    'device_demo_1': {
+      info: { name: 'Galaxy S24 Ultra', model: 'SM-S928B', android: '14', battery: 78, wifi: 'Home_5G', storage: '128GB', ip: '192.168.1.101' },
+      status: 'online',
+      commands: {}, response: {}
+    },
+    'device_demo_2': {
+      info: { name: 'Redmi Note 12', model: 'Redmi 12', android: '13', battery: 34, wifi: 'Home_5G', storage: '64GB', ip: '192.168.1.102' },
+      status: 'online',
+      commands: {}, response: {}
+    },
+    'device_demo_3': {
+      info: { name: 'Old Tablet', model: 'Tab A7', android: '11', battery: 91, wifi: 'Offline', storage: '32GB', ip: '' },
+      status: 'offline',
+      commands: {}, response: {}
+    }
+  };
+  renderDeviceList();
+};
+
+// ─── LISTEN FOR DEVICES ───
+function listenForDevices() {
+  if (!db) return;
+  const devicesRef = ref(db, 'devices');
+  onValue(devicesRef, (snap) => {
+    devices = snap.val() || {};
+    renderDeviceList();
+    if (selectedDevice && devices[selectedDevice]) {
+      renderDevicePanel(selectedDevice);
+    }
+  });
+}
+
+// ─── RENDER DEVICE LIST ───
+function renderDeviceList() {
+  const list = document.getElementById('deviceList');
+  list.innerHTML = '';
+  const ids = Object.keys(devices);
+  if (ids.length === 0) {
+    list.innerHTML = '<div style="font-family:Share Tech Mono,monospace;font-size:10px;color:var(--text-dim);text-align:center;padding:12px;">No devices registered</div>';
+    return;
+  }
+  ids.forEach(id => {
+    const d = devices[id];
+    const info = d.info || {};
+    const status = d.status || 'offline';
+    const bat = info.battery || '?';
+    const div = document.createElement('div');
+    div.className = `device-card ${status} ${selectedDevice === id ? 'selected' : ''}`;
+    div.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <div class="device-name">${info.name || id}</div>
+        <span class="badge ${status}">${status.toUpperCase()}</span>
+      </div>
+      <div class="device-meta">
+        <span>🔋 ${bat}%</span>
+        <span>📶 ${info.wifi || 'N/A'}</span>
+      </div>
+    `;
+    div.onclick = () => { selectedDevice = id; renderDeviceList(); renderDevicePanel(id); };
+    list.appendChild(div);
+  });
+}
+
+// ─── RENDER DEVICE PANEL ───
+function renderDevicePanel(deviceId) {
+  const d = devices[deviceId];
+  const info = d.info || {};
+  const bat = info.battery || 0;
+  const batClass = bat < 20 ? 'low' : bat < 50 ? 'mid' : '';
+
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `
+    <!-- DEVICE HEADER -->
+    <div class="device-header">
+      <div>
+        <div class="device-title">${info.name || deviceId}</div>
+        <div style="font-family:Share Tech Mono,monospace;font-size:10px;color:var(--text-dim);margin-top:4px;">${info.model || ''} · Android ${info.android || '?'} · ${info.ip || 'No IP'}</div>
+      </div>
+      <div class="device-stats">
+        <div class="stat"><span class="stat-val">${bat}%</span><span class="stat-label">Battery</span></div>
+        <div class="stat"><span class="stat-val" id="pingVal">--</span><span class="stat-label">Ping</span></div>
+        <div class="stat"><span class="stat-val">${info.storage || '?'}</span><span class="stat-label">Storage</span></div>
+      </div>
+    </div>
+
+    <!-- BATTERY BAR -->
+    <div class="battery-bar">
+      <div class="battery-fill ${batClass}" style="width:${bat}%"></div>
+    </div>
+
+    <!-- QUICK CONTROLS -->
+    <div class="section-title">QUICK CONTROLS</div>
+    <div class="controls-grid">
+      <div class="control-btn" onclick="cmd('screenshot')">
+        <div class="control-icon">📷</div>
+        <div class="control-name">Screenshot</div>
+        <div class="control-desc">Capture device screen</div>
+      </div>
+      <div class="control-btn" onclick="cmd('location')">
+        <div class="control-icon">📍</div>
+        <div class="control-name">GPS Location</div>
+        <div class="control-desc">Get real-time coordinates</div>
+      </div>
+      <div class="control-btn" onclick="cmd('apps')">
+        <div class="control-icon">📱</div>
+        <div class="control-name">App List</div>
+        <div class="control-desc">List installed apps</div>
+      </div>
+      <div class="control-btn" onclick="cmd('files')">
+        <div class="control-icon">📁</div>
+        <div class="control-name">File Browser</div>
+        <div class="control-desc">Browse device storage</div>
+      </div>
+      <div class="control-btn success" onclick="cmd('camera_front')">
+        <div class="control-icon">🤳</div>
+        <div class="control-name">Front Camera</div>
+        <div class="control-desc">Take front photo</div>
+      </div>
+      <div class="control-btn success" onclick="cmd('camera_back')">
+        <div class="control-icon">📸</div>
+        <div class="control-name">Rear Camera</div>
+        <div class="control-desc">Take rear photo</div>
+      </div>
+      <div class="control-btn warning" onclick="cmd('volume_up')">
+        <div class="control-icon">🔊</div>
+        <div class="control-name">Volume Up</div>
+        <div class="control-desc">Increase media volume</div>
+      </div>
+      <div class="control-btn warning" onclick="cmd('volume_down')">
+        <div class="control-icon">🔉</div>
+        <div class="control-name">Volume Down</div>
+        <div class="control-desc">Decrease media volume</div>
+      </div>
+      <div class="control-btn warning" onclick="cmd('brightness_max')">
+        <div class="control-icon">☀️</div>
+        <div class="control-name">Max Brightness</div>
+        <div class="control-desc">Set screen to 100%</div>
+      </div>
+      <div class="control-btn warning" onclick="cmd('torch_on')">
+        <div class="control-icon">🔦</div>
+        <div class="control-name">Flashlight ON</div>
+        <div class="control-desc">Toggle torch on</div>
+      </div>
+      <div class="control-btn warning" onclick="cmd('torch_off')">
+        <div class="control-icon">💡</div>
+        <div class="control-name">Flashlight OFF</div>
+        <div class="control-desc">Toggle torch off</div>
+      </div>
+      <div class="control-btn danger" onclick="cmd('lock')">
+        <div class="control-icon">🔒</div>
+        <div class="control-name">Lock Screen</div>
+        <div class="control-desc">Lock the device</div>
+      </div>
+      <div class="control-btn danger" onclick="cmd('wipe')">
+        <div class="control-icon">🗑️</div>
+        <div class="control-name">Wipe Cache</div>
+        <div class="control-desc">Clear app cache</div>
+      </div>
+      <div class="control-btn danger" onclick="confirmCmd('reboot','Reboot device?')">
+        <div class="control-icon">🔄</div>
+        <div class="control-name">Reboot</div>
+        <div class="control-desc">Restart the device</div>
+      </div>
+    </div>
+
+    <!-- SHELL + SCREENSHOT -->
+    <div class="two-col">
+      <!-- TERMINAL -->
+      <div class="terminal">
+        <div class="panel-header" style="background:rgba(0,0,0,0.3);">
+          <div class="panel-title">REMOTE SHELL</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-sm" onclick="clearTerm()">CLEAR</button>
+          </div>
+        </div>
+        <div class="terminal-output" id="termOutput">
+          <div class="t-line"><span class="t-text warn">// Type commands — they run on the device via Firebase</span></div>
+          <div class="t-line"><span class="t-text warn">// APK must have SHELL permission or ROOT</span></div>
+        </div>
+        <div class="terminal-input-row">
+          <span class="terminal-prompt">$</span>
+          <input class="terminal-input" id="termInput" placeholder="shell command..." onkeydown="termKeyDown(event)" />
+        </div>
+      </div>
+
+      <!-- SCREENSHOT PANEL -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">SCREEN VIEW</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-sm" id="liveBtn" onclick="toggleLiveScreen()">LIVE</button>
+            <button class="btn-sm" onclick="cmd('screenshot')">CAPTURE</button>
+          </div>
+        </div>
+        <div class="panel-body" style="padding:0;">
+          <div class="screenshot-box">
+            <div class="screenshot-placeholder" id="screenshotPlaceholder">
+              <div class="icon">🖥️</div>
+              <div>Capture or start live view</div>
+              <div style="font-size:10px;margin-top:4px;color:var(--text-dim);">Click CAPTURE to take screenshot</div>
+            </div>
+            <img id="screenshotImg" alt="Device Screen" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FILE BROWSER + DEVICE INFO -->
+    <div class="two-col">
+      <!-- FILES -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">FILE MANAGER</div>
+          <button class="btn-sm" onclick="cmd('files')">REFRESH</button>
+        </div>
+        <div class="panel-body">
+          <div class="path-bar">📂 <span onclick="cmd('files')">Root</span></div>
+          <div class="file-list" id="fileList">
+            <div style="font-family:Share Tech Mono,monospace;font-size:10px;color:var(--text-dim);text-align:center;padding:20px;">
+              Click REFRESH to load files
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DEVICE INFO -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">DEVICE INFO</div>
+          <button class="btn-sm" onclick="cmd('sysinfo')">REFRESH</button>
+        </div>
+        <div class="panel-body">
+          <div class="info-grid">
+            <div class="info-item">
+              <div class="info-key">Model</div>
+              <div class="info-val">${info.model || 'Unknown'}</div>
+            </div>
+            <div class="info-item">
+              <div class="info-key">Android</div>
+              <div class="info-val">${info.android || '?'}</div>
+            </div>
+            <div class="info-item">
+              <div class="info-key">Battery</div>
+              <div class="info-val" id="batVal">${bat}%</div>
+            </div>
+            <div class="info-item">
+              <div class="info-key">Network</div>
+              <div class="info-val">${info.wifi || 'N/A'}</div>
+            </div>
+            <div class="info-item">
+              <div class="info-key">Storage</div>
+              <div class="info-val">${info.storage || '?'}</div>
+            </div>
+            <div class="info-item">
+              <div class="info-key">IP Address</div>
+              <div class="info-val">${info.ip || 'N/A'}</div>
+            </div>
+          </div>
+          <!-- SEND NOTIFICATION -->
+          <div style="margin-top:16px;">
+            <div class="section-title">PUSH NOTIFICATION</div>
+            <div style="display:flex;gap:8px;">
+              <input type="text" id="notifMsg" placeholder="Message to device..." style="flex:1;padding:8px 10px;font-size:12px;" />
+              <button class="btn-sm" onclick="sendNotif()" style="white-space:nowrap;padding:8px 14px;">SEND</button>
+            </div>
+          </div>
+          <!-- LAUNCH APP -->
+          <div style="margin-top:14px;">
+            <div class="section-title">LAUNCH APP</div>
+            <div style="display:flex;gap:8px;">
+              <input type="text" id="appPkg" placeholder="com.example.app" style="flex:1;padding:8px 10px;font-size:12px;" />
+              <button class="btn-sm" onclick="launchApp()" style="padding:8px 14px;">LAUNCH</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // If Firebase, listen to response changes for this device
+  if (db) {
+    listenToDeviceResponses(deviceId);
+  }
+
+  // Simulate ping in demo
+  if (isDemo && d.status === 'online') {
+    simulateDemoPing();
+  }
+}
+
+// ─── FIREBASE: LISTEN TO DEVICE RESPONSES ───
+function listenToDeviceResponses(deviceId) {
+  if (!db) return;
+  const responseRef = ref(db, `devices/${deviceId}/response`);
+  onValue(responseRef, (snap) => {
+    const r = snap.val();
+    if (!r) return;
+
+    if (r.screenshot) {
+      showScreenshot(r.screenshot);
+    }
+    if (r.shell_output) {
+      appendTerm(r.shell_output, 'success');
+    }
+    if (r.files) {
+      renderFiles(r.files);
+    }
+    if (r.location) {
+      appendTerm(`GPS: ${r.location.lat}, ${r.location.lng}`, 'success');
+      log(`Location: ${r.location.lat}, ${r.location.lng}`, 'success');
+    }
+  });
+}
+
+// ─── SEND COMMAND ───
+window.cmd = async function(type, payload = {}) {
+  if (!selectedDevice) { showNotif('No device selected', 'error'); return; }
+  const d = devices[selectedDevice];
+  if (d && d.status === 'offline' && !isDemo) {
+    showNotif('Device is offline', 'error'); return;
+  }
+
+  log(`CMD → ${type}`, 'cmd');
+  showNotif(`Sending: ${type}`, 'info');
+
+  const command = { type, payload, timestamp: Date.now(), status: 'pending' };
+
+  if (db) {
+    try {
+      const cmdRef = ref(db, `devices/${selectedDevice}/commands/pending`);
+      await set(cmdRef, command);
+      log(`${type} sent`, 'success');
+    } catch(e) {
+      showNotif('Failed to send command: ' + e.message, 'error');
+    }
+  } else if (isDemo) {
+    // Demo: simulate responses
+    simulateDemoResponse(type);
+  }
+};
+
+window.confirmCmd = function(type, message) {
+  if (confirm(message)) cmd(type);
+};
+
+// ─── DEMO SIMULATIONS ───
+function simulateDemoResponse(type) {
+  setTimeout(() => {
+    switch(type) {
+      case 'screenshot':
+        // Simulate a gradient screenshot
+        const canvas = document.createElement('canvas');
+        canvas.width = 360; canvas.height = 640;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, 640);
+        grad.addColorStop(0, '#0a1628');
+        grad.addColorStop(0.5, '#1a3a6a');
+        grad.addColorStop(1, '#0a1628');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 360, 640);
+        ctx.fillStyle = 'rgba(0,212,255,0.1)';
+        ctx.fillRect(0, 0, 360, 40);
+        ctx.fillStyle = '#00d4ff';
+        ctx.font = '12px Share Tech Mono';
+        ctx.fillText('12:00  WiFi  🔋78%', 10, 26);
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        for(let i=0;i<8;i++) { ctx.fillRect(12, 80+i*70, 336, 60); }
+        ctx.fillStyle = '#c8deff';
+        ctx.font = '14px Rajdhani';
+        ctx.fillText('DEMO SCREENSHOT — Galaxy S24 Ultra', 12, 105);
+        ctx.fillStyle = 'rgba(0,212,255,0.3)';
+        ctx.fillText('Connect real device to see actual screen', 12, 175);
+        showScreenshot(canvas.toDataURL());
+        log('Screenshot received', 'success');
+        break;
+      case 'location':
+        appendTerm('GPS: -17.8216° S, 31.0492° E (Harare, ZW)', 'success');
+        log('Location received', 'success');
+        break;
+      case 'files':
+        renderFiles([
+          { name: 'Downloads', type: 'dir', size: '' },
+          { name: 'DCIM', type: 'dir', size: '' },
+          { name: 'WhatsApp', type: 'dir', size: '' },
+          { name: 'Documents', type: 'dir', size: '' },
+          { name: 'screenshot_001.jpg', type: 'file', size: '1.2MB' },
+          { name: 'video_clip.mp4', type: 'file', size: '48MB' },
+          { name: 'backup.zip', type: 'file', size: '200MB' },
+        ]);
+        log('Files loaded', 'success');
+        break;
+      case 'apps':
+        appendTerm('WhatsApp, Chrome, Settings, Camera, Files, Maps, Spotify...', 'success');
+        break;
+      case 'sysinfo':
+        appendTerm('CPU: 42% | RAM: 6.2/12GB | Temp: 38°C', 'success');
+        break;
+      case 'volume_up':
+        appendTerm('Volume: +1 step', 'success'); break;
+      case 'volume_down':
+        appendTerm('Volume: -1 step', 'success'); break;
+      case 'torch_on':
+        appendTerm('Flashlight: ON', 'success'); break;
+      case 'torch_off':
+        appendTerm('Flashlight: OFF', 'success'); break;
+      case 'lock':
+        appendTerm('Screen locked', 'success'); break;
+      case 'brightness_max':
+        appendTerm('Brightness set to 100%', 'success'); break;
+      case 'reboot':
+        appendTerm('Reboot command sent...', 'warn'); break;
+      default:
+        appendTerm(`Command "${type}" executed`, 'success');
+    }
+  }, 800);
+}
+
+function simulateDemoPing() {
+  setInterval(() => {
+    const ping = Math.floor(Math.random() * 60 + 20);
+    const el = document.getElementById('pingVal');
+    if (el) el.textContent = ping + 'ms';
+  }, 3000);
+}
+
+// ─── SHOW SCREENSHOT ───
+function showScreenshot(src) {
+  const img = document.getElementById('screenshotImg');
+  const ph = document.getElementById('screenshotPlaceholder');
+  if (!img) return;
+  img.src = src;
+  img.style.display = 'block';
+  if (ph) ph.style.display = 'none';
+}
+
+// ─── LIVE SCREEN TOGGLE ───
+window.toggleLiveScreen = function() {
+  const btn = document.getElementById('liveBtn');
+  if (screenshotInterval) {
+    clearInterval(screenshotInterval);
+    screenshotInterval = null;
+    btn.classList.remove('active');
+    btn.textContent = 'LIVE';
+  } else {
+    btn.classList.add('active');
+    btn.textContent = 'STOP';
+    screenshotInterval = setInterval(() => cmd('screenshot'), 3000);
+    cmd('screenshot');
+  }
+};
+
+// ─── TERMINAL ───
+window.termKeyDown = function(e) {
+  if (e.key === 'Enter') {
+    const input = document.getElementById('termInput');
+    const val = input.value.trim();
+    if (!val) return;
+    appendTerm(val, 'cmd', '$ ');
+    cmd('shell', { command: val });
+    if (isDemo) {
+      setTimeout(() => {
+        // Simulate shell output
+        const outputs = {
+          'ls': 'Download  DCIM  WhatsApp  Documents  Android',
+          'pwd': '/sdcard',
+          'whoami': 'shell',
+          'date': new Date().toString(),
+          'df -h': 'Filesystem   Size  Used  Avail  Use%\n/sdcard      64G   42G   22G    66%',
+          'ps': 'PID   PPID  NAME\n1234  1     com.android.systemui\n1567  1     com.whatsapp',
+          'uptime': 'up 2 days, 14:32:08',
+        };
+        const out = outputs[val] || `sh: ${val}: executed`;
+        appendTerm(out, 'success');
+      }, 500);
+    }
+    input.value = '';
+  }
+};
+
+window.clearTerm = function() {
+  const o = document.getElementById('termOutput');
+  if (o) o.innerHTML = '';
+};
+
+function appendTerm(text, type = 'text', prefix = '>> ') {
+  const o = document.getElementById('termOutput');
+  if (!o) return;
+  const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
+  const line = document.createElement('div');
+  line.className = 't-line';
+  line.innerHTML = `<span class="t-time">${time}</span><span class="t-prefix">${prefix}</span><span class="t-text ${type}">${text.replace(/\n/g, '<br>')}</span>`;
+  o.appendChild(line);
+  o.scrollTop = o.scrollHeight;
+}
+
+// ─── FILE RENDER ───
+function renderFiles(files) {
+  const fl = document.getElementById('fileList');
+  if (!fl) return;
+  fl.innerHTML = '';
+  files.forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'file-item';
+    const icon = f.type === 'dir' ? '📁' : getFileIcon(f.name);
+    div.innerHTML = `
+      <span class="file-icon">${icon}</span>
+      <span class="file-name">${f.name}</span>
+      <span class="file-size">${f.size || ''}</span>
+    `;
+    if (f.type === 'dir') {
+      div.onclick = () => cmd('files', { path: f.name });
+    }
+    fl.appendChild(div);
+  });
+}
+
+function getFileIcon(name) {
+  if (/\.(jpg|jpeg|png|gif|webp)$/i.test(name)) return '🖼️';
+  if (/\.(mp4|mkv|avi|mov)$/i.test(name)) return '🎬';
+  if (/\.(mp3|aac|ogg|wav)$/i.test(name)) return '🎵';
+  if (/\.(pdf)$/i.test(name)) return '📄';
+  if (/\.(zip|rar|7z)$/i.test(name)) return '📦';
+  if (/\.(apk)$/i.test(name)) return '📲';
+  return '📎';
+}
+
+// ─── SEND NOTIFICATION ───
+window.sendNotif = function() {
+  const msg = document.getElementById('notifMsg')?.value.trim();
+  if (!msg) return;
+  cmd('notification', { title: 'NEXUS Control', message: msg });
+  document.getElementById('notifMsg').value = '';
+};
+
+// ─── LAUNCH APP ───
+window.launchApp = function() {
+  const pkg = document.getElementById('appPkg')?.value.trim();
+  if (!pkg) return;
+  cmd('launch_app', { package: pkg });
+};
+
+// ─── ADD DEVICE ───
+window.showAddDevice = function() {
+  const id = prompt('Enter Device ID (e.g. device_001):');
+  if (!id) return;
+  const name = prompt('Device name:') || id;
+  if (db) {
+    const devRef = ref(db, `devices/${id}`);
+    set(devRef, {
+      info: { name, battery: 0, wifi: '', model: '', android: '', storage: '', ip: '' },
+      status: 'offline',
+      commands: {}, response: {}
+    });
+  } else {
+    devices[id] = {
+      info: { name, battery: 0, wifi: '', model: '', android: '', storage: '', ip: '' },
+      status: 'offline', commands: {}, response: {}
+    };
+    renderDeviceList();
+  }
+  showNotif(`Device "${name}" added`, 'success');
+};
+
+// ─── NOTIFICATION TOAST ───
+window.showNotif = function(text, type = 'info') {
+  const el = document.getElementById('notif');
+  const icons = { info: 'ℹ', success: '✓', error: '✕', warn: '⚠' };
+  el.className = `notification ${type}`;
+  document.getElementById('notifIcon').textContent = icons[type] || 'ℹ';
+  document.getElementById('notifText').textContent = text;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3000);
+};
+
+// ─── QUICK LOG ───
+function log(text, type = 'info') {
+  const ql = document.getElementById('quickLog');
+  const colors = { success: '#00ff88', error: '#ff3366', warn: '#ffaa00', cmd: '#00d4ff', info: '#4a6080' };
+  const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
+  const div = document.createElement('div');
+  div.style.color = colors[type] || colors.info;
+  div.textContent = `${time} ${text}`;
+  ql.insertBefore(div, ql.firstChild);
+  if (ql.children.length > 20) ql.removeChild(ql.lastChild);
+}
+
+window.log = log;
+</script>
+</body>
+</html>
